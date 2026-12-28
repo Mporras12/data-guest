@@ -207,10 +207,13 @@ export class RoomSession {
     const id = this.me.clientId;
     const alone = !Object.entries(this.players).some(([k, p]) => k !== id && p.online);
     try {
-      await this.store.cancelOnDisconnect(this.path(`players/${id}/online`));
-      if (alone && this.isHost) await this.store.remove(`rooms/${this.code}`);
-      else
-        await Promise.all(['players', 'pos', 'locks', 'hints'].map((k) => this.store.remove(this.path(`${k}/${id}`))));
+      // Primero borrar y solo después cancelar el aviso de desconexión, todo de una vez: si la
+      // pestaña se cierra justo aquí, no queda un jugador fantasma "conectado" en la sala.
+      const removals =
+        alone && this.isHost
+          ? [this.store.remove(`rooms/${this.code}`)]
+          : ['players', 'pos', 'locks', 'hints'].map((k) => this.store.remove(this.path(`${k}/${id}`)));
+      await Promise.all([...removals, this.store.cancelOnDisconnect(this.path(`players/${id}/online`))]);
     } catch (e) {
       warn(e);
     }
