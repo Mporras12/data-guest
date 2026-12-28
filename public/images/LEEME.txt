@@ -1,0 +1,14 @@
+FOTOS OPCIONALES DE EQUIPOS
+===========================
+
+Coloca aquí una foto con el mismo "id" del equipo (ver src/data/equipment.ts)
+y el juego la mostrará en lugar de la ilustración SVG.
+
+Formatos aceptados: .png, .jpg, .webp
+
+Ejemplos:
+  transformador.jpg    generador.jpg      switchgear-mt.jpg   ats.jpg
+  tgbt.jpg             ups.jpg            baterias.jpg        bypass.jpg
+  pdu.jpg              sts.jpg            ductobarra.jpg      rpp.jpg
+  tanque-diesel.jpg    chiller.jpg        bombas.jpg          torre.jpg
+  crah.jpg             inrow.jpg          contencion.jpg      supresion.jpg
