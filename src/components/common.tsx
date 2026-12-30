@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useState, type ReactNode } from 'react';
-import { CATEGORY_LABEL, CHAINS, type ChainId, type Equipment } from '../data/equipment';
+import { CATEGORY_LABEL, CHAINS, type Category, type ChainId, type Spec } from '../data/equipment';
 import EquipmentIcon from './EquipmentIcon';
 
 const EXTS = ['png', 'jpg', 'webp'];
@@ -16,7 +16,7 @@ const ICON_COLOR: Record<string, string> = {
   control: 'text-violet-300',
 };
 
-export function CategoryBadge({ item }: { item: Equipment }) {
+export function CategoryBadge({ item }: { item: { category: Category } }) {
   return (
     <span className={`rounded border px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider ${CAT_STYLE[item.category]}`}>
       {CATEGORY_LABEL[item.category]}
@@ -25,7 +25,7 @@ export function CategoryBadge({ item }: { item: Equipment }) {
 }
 
 /** Foto local de /public/images/<id>.(png|jpg|webp) o, si no existe, la ilustración SVG. */
-export function EquipmentImage({ item, className = '' }: { item: Equipment; className?: string }) {
+export function EquipmentImage({ item, className = '' }: { item: Spec; className?: string }) {
   const [ext, setExt] = useState(0);
   const [loaded, setLoaded] = useState(false);
   useEffect(() => {
@@ -55,6 +55,8 @@ const CHAIN_ACTIVE: Record<ChainId, string> = {
   electrica: 'border-amber-400 bg-amber-400/15 text-amber-200',
   termica: 'border-teal-400 bg-teal-400/15 text-teal-200',
   proteccion: 'border-rose-400 bg-rose-400/15 text-rose-200',
+  seguridad: 'border-pink-400 bg-pink-400/15 text-pink-200',
+  monitoreo: 'border-violet-400 bg-violet-400/15 text-violet-200',
 };
 
 export function ChainView({ chain, node }: { chain: ChainId; node: string }) {

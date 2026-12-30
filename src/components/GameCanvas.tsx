@@ -88,11 +88,11 @@ export default function GameCanvas({ engine, onItemClick }: Props) {
       if (ev.pointerType !== 'mouse') return;
       const p = local(ev);
       const it = engine.itemAt(engine.screenToWorld(p.x, p.y));
-      engine.hoverId = it?.id ?? null;
+      engine.hover = it;
       canvas.style.cursor = it ? 'pointer' : engine.phase === 'reveal' ? 'default' : 'crosshair';
     };
     const onLeave = () => {
-      engine.hoverId = null;
+      engine.hover = null;
     };
     canvas.addEventListener('pointerdown', onDown);
     canvas.addEventListener('pointerup', onUp);

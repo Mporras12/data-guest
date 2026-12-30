@@ -1,7 +1,8 @@
 ﻿import { useEffect, useMemo, useRef, useState } from 'react';
 import { Engine } from '../game/engine';
-import { ROOM_BY_ID, roomAt, type RoomId } from '../data/map';
-import { CATEGORY_LABEL, pickRounds, TARGETS, type Equipment } from '../data/equipment';
+import { layoutFor, randomSeed, roomAt, roomById } from '../data/layout';
+import { challengeById, pickRounds, type Challenge } from '../data/challenges';
+import { CATEGORY_LABEL, SPECS, type Category, type Equipment, type Spec } from '../data/equipment';
 import {
   HINT_PENALTY,
   MAX_POINTS,
@@ -15,7 +16,8 @@ import type { Settings } from '../types';
 import GameCanvas from './GameCanvas';
 import Minimap from './Minimap';
 import InfoCard from './InfoCard';
-import { CategoryBadge, ChainView, EquipmentImage, Kbd } from './common';
+import { actionLabel, ChallengeAnswer, ChallengePrompt } from './ChallengeView';
+import { Kbd } from './common';
 
 interface Props {
   settings: Settings;
@@ -30,20 +32,27 @@ const VERDICT_COLOR: Record<Verdict, string> = {
   fuera: 'text-rose-300',
 };
 
+const CAT_TEXT: Record<Category, string> = { electrico: 'text-amber-300', mecanico: 'text-teal-300', control: 'text-violet-300' };
+
 const fmt = (n: number) => n.toLocaleString('es-MX');
 
 export default function Play({ settings, onExit, onFinish }: Props) {
-  const engine = useMemo(() => new Engine(), []);
+  const [layout] = useState(() => layoutFor(randomSeed())); // planta nueva en cada partida
+  const engine = useMemo(() => new Engine(layout), [layout]);
   const explore = settings.mode === 'explore';
   const expert = settings.difficulty === 'experto';
 
-  const [rounds] = useState(() => pickRounds(settings.pool, ROUNDS_PER_GAME));
+  const [rounds] = useState(() =>
+    pickRounds(settings.pool, ROUNDS_PER_GAME)
+      .map((id) => challengeById(layout, id))
+      .filter((c): c is Challenge => !!c),
+  );
   const [idx, setIdx] = useState(0);
   const [phase, setPhase] = useState<'search' | 'reveal'>('search');
   const [results, setResults] = useState<RoundResult[]>([]);
   const [hintUsed, setHintUsed] = useState(false);
-  const [info, setInfo] = useState<Equipment | null>(null);
-  const [roomId, setRoomId] = useState<RoomId | null>(null);
+  const [info, setInfo] = useState<Spec | Equipment | null>(null);
+  const [roomName, setRoomName] = useState('');
   const [timeLeft, setTimeLeft] = useState<number | null>(settings.timer > 0 ? settings.timer : null);
 
   const target = explore ? null : rounds[idx];
@@ -62,7 +71,7 @@ export default function Play({ settings, onExit, onFinish }: Props) {
   const beginRound = (i: number) => {
     idxRef.current = i;
     hintRef.current = false;
-    engine.startRound(explore ? null : rounds[i].id, explore);
+    engine.startRound(explore ? null : rounds[i], explore);
     setIdx(i);
     setHintUsed(false);
     setInfo(null);
@@ -82,10 +91,10 @@ export default function Play({ settings, onExit, onFinish }: Props) {
 
   const submit = (timedOut: boolean) => {
     if (explore || engine.phase !== 'search') return;
-    const item = rounds[idxRef.current];
+    const challenge = rounds[idxRef.current];
     const g = { x: engine.player.x, y: engine.player.y };
-    const res = scoreGuess(item, g, hintRef.current, timedOut);
-    engine.reveal(item.id, [{ ...g, color: '#f43f5e', label: '' }]);
+    const res = scoreGuess(layout, challenge, g, hintRef.current, timedOut);
+    engine.reveal(challenge, [{ ...g, color: '#f43f5e', label: '' }]);
     resultsRef.current = [...resultsRef.current, res];
     setResults(resultsRef.current);
     setPhase('reveal');
@@ -126,8 +135,7 @@ export default function Play({ settings, onExit, onFinish }: Props) {
   // Indicador de cuarto + temporizador
   useEffect(() => {
     const id = window.setInterval(() => {
-      const r = roomAt(engine.player.x, engine.player.y);
-      setRoomId(r ? r.id : null);
+      setRoomName(roomAt(layout, engine.player.x, engine.player.y)?.name ?? 'Exterior');
       if (!explore && settings.timer > 0 && engine.phase === 'search') {
         const left = Math.max(0, settings.timer - engine.elapsed);
         setTimeLeft(left);
@@ -135,14 +143,18 @@ export default function Play({ settings, onExit, onFinish }: Props) {
       }
     }, 100);
     return () => window.clearInterval(id);
-  }, [engine, explore, settings.timer]);
+  }, [engine, layout, explore, settings.timer]);
 
-  const goToItem = (it: Equipment) => {
+  // Camina al más cercano de ese tipo
+  const goToSpec = (s: Spec) => {
+    const { x, y } = engine.player;
+    const d = (i: Equipment) => Math.hypot(i.x + i.w / 2 - x, i.y + i.h / 2 - y);
+    const it = layout.items.filter((i) => i.id === s.id).reduce((a, b) => (d(b) < d(a) ? b : a));
     setInfo(it);
     engine.moveTo({ x: it.x + it.w / 2, y: it.y + it.h / 2 });
   };
 
-  const roomLabel = expert ? 'Ubicación oculta' : roomId ? ROOM_BY_ID[roomId].name : 'Exterior';
+  const roomLabel = expert ? 'Ubicación oculta' : roomName;
   const lowTime = timeLeft !== null && timeLeft <= 10 && phase === 'search';
 
   return (
@@ -225,7 +237,7 @@ export default function Play({ settings, onExit, onFinish }: Props) {
         {info && (
           <InfoCard
             item={info}
-            showRoom={explore || phase === 'reveal' || !expert}
+            room={(explore || phase === 'reveal' || !expert) && 'roomId' in info ? roomById(layout, info.roomId)?.name : undefined}
             onClose={() => setInfo(null)}
           />
         )}
@@ -234,26 +246,10 @@ export default function Play({ settings, onExit, onFinish }: Props) {
       {/* ── Panel lateral ── */}
       <aside className="max-h-[48dvh] w-full shrink-0 overflow-y-auto border-t border-sky-950 bg-[#060b14] lg:max-h-none lg:w-[370px] lg:border-l lg:border-t-0">
         {explore ? (
-          <ExplorePanel onPick={goToItem} />
+          <ExplorePanel onPick={goToSpec} />
         ) : phase === 'search' && target ? (
           <div className="space-y-4 p-4">
-            <div className="flex items-center justify-between">
-              <span className="text-[10px] uppercase tracking-[0.3em] text-sky-400/80">
-                Objetivo · Ronda {idx + 1}/{rounds.length}
-              </span>
-              <CategoryBadge item={target} />
-            </div>
-            <EquipmentImage item={target} className="h-40 w-full" />
-            <div>
-              <h2 className="text-lg font-bold leading-snug text-white">{target.name}</h2>
-              <span className="mt-1 inline-block rounded bg-slate-800 px-2 py-0.5 text-xs font-bold text-slate-200">
-                {target.acronym}
-              </span>
-            </div>
-            <p className="text-[12.5px] leading-relaxed text-slate-400">
-              Camina por la planta y colócate donde creas que está instalado este equipo. Luego presiona{' '}
-              <Kbd>Espacio</Kbd> o el botón.
-            </p>
+            <ChallengePrompt challenge={target} />
 
             {hintUsed ? (
               <div className="rounded-md border border-amber-700/60 bg-amber-950/30 p-3 text-[12.5px] text-amber-100">
@@ -275,7 +271,7 @@ export default function Play({ settings, onExit, onFinish }: Props) {
               onClick={() => submit(false)}
               className="w-full rounded-md bg-emerald-500 px-4 py-3 text-sm font-black uppercase tracking-wider text-emerald-950 shadow-lg shadow-emerald-500/20 transition hover:bg-emerald-400"
             >
-              📍 Ubicar equipo aquí
+              {actionLabel(target)}
             </button>
 
             <RoundHistory results={results} />
@@ -311,27 +307,17 @@ export default function Play({ settings, onExit, onFinish }: Props) {
               <div className="col-span-2 rounded border border-slate-800 p-2">
                 <dt className="text-slate-500">Tu ubicación → Correcta</dt>
                 <dd className="font-semibold text-slate-100">
-                  {last.guessRoom ? ROOM_BY_ID[last.guessRoom].name : 'Exterior'} →{' '}
-                  <span className="text-emerald-300">{ROOM_BY_ID[last.item.room].name}</span>
+                  {last.guessRoom} → <span className="text-emerald-300">{last.rightRoom}</span>
                 </dd>
               </div>
             </dl>
 
-            <div className="rounded-md border border-slate-800 bg-slate-900/40 p-3">
-              <div className="flex items-center gap-2">
-                <span className="font-bold text-white">{last.item.name}</span>
-                <span className="rounded bg-slate-800 px-1.5 text-[10px] font-bold">{last.item.acronym}</span>
-              </div>
-              <p className="mt-1 text-[12.5px] leading-relaxed text-slate-300">{last.item.purpose}</p>
-              <div className="mt-3">
-                <ChainView chain={last.item.chain} node={last.item.chainNode} />
-              </div>
-            </div>
+            <ChallengeAnswer challenge={last.challenge} />
 
             <div className="flex gap-2">
               <button
                 type="button"
-                onClick={() => setInfo(last.item)}
+                onClick={() => setInfo(last.challenge.spec)}
                 className="flex-1 rounded-md border border-sky-700 px-3 py-2.5 text-xs font-semibold text-sky-200 hover:bg-sky-950/50"
               >
                 Ver ficha completa
@@ -362,7 +348,7 @@ function RoundHistory({ results }: { results: RoundResult[] }) {
         {results.map((r, i) => (
           <li key={i} className="flex items-center justify-between rounded border border-slate-800/80 px-2 py-1 text-[11.5px]">
             <span className="truncate text-slate-300">
-              {i + 1}. {r.item.acronym}
+              {i + 1}. {r.challenge.kind === 'equipo' ? r.challenge.acronym : r.challenge.title}
             </span>
             <span className={`font-bold tabular-nums ${VERDICT_COLOR[r.verdict]}`}>{fmt(r.points)}</span>
           </li>
@@ -372,10 +358,10 @@ function RoundHistory({ results }: { results: RoundResult[] }) {
   );
 }
 
-function ExplorePanel({ onPick }: { onPick: (it: Equipment) => void }) {
-  const groups = (['electrico', 'mecanico'] as const).map((cat) => ({
+function ExplorePanel({ onPick }: { onPick: (s: Spec) => void }) {
+  const groups = (['electrico', 'mecanico', 'control'] as const).map((cat) => ({
     cat,
-    items: TARGETS.filter((t) => t.category === cat),
+    items: SPECS.filter((t) => t.category === cat),
   }));
   return (
     <div className="space-y-4 p-4">
@@ -401,7 +387,7 @@ function ExplorePanel({ onPick }: { onPick: (it: Equipment) => void }) {
                 >
                   <span className="truncate">{it.name}</span>
                   <span
-                    className={`shrink-0 text-[10px] font-bold ${g.cat === 'electrico' ? 'text-amber-300' : 'text-teal-300'}`}
+                    className={`shrink-0 text-[10px] font-bold ${CAT_TEXT[g.cat]}`}
                   >
                     {it.acronym}
                   </span>

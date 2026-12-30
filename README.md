@@ -1,6 +1,6 @@
 # Data Guest
 
-Juego web 2D: recorre la planta de un Data Center y ubica cada equipo eléctrico y mecánico en su lugar real.
+Juego web 2D: recorre la planta de un Data Center, ubica equipos y sensores, decide dónde se monitorea cada alarma (NOC o SOC) y atiende emergencias. **La planta cambia en cada partida.**
 Modos: **un jugador**, **exploración** y **multijugador en vivo** (salas con código), con **ranking guardado**.
 
 La planta y los equipos son ficticios. El repositorio es público: no subas datos de clientes ni de proyectos reales.
@@ -27,8 +27,10 @@ Después de un cambio, quien ya tenía el juego abierto debe recargar con **Ctrl
 
 - Cuarto correcto y a ≤ 1.75 m del equipo: **5,000**
 - Cuarto correcto, más lejos: 2,500 – 5,000 según distancia
-- Cuarto vecino en la cadena: hasta 2,000
+- Cámaras y detectores de humo (van en casi todos los cuartos): el puntaje baja mucho más rápido con la distancia
+- Cuarto relacionado: hasta 2,000
 - Otro lugar: 0 · Pista: −15 %
+- Si hay varios lugares correctos, cuenta el más cercano.
 - **Multijugador:** bono por rapidez de hasta **+500** si ubicas pronto y en el cuarto correcto. Al ubicar, desapareces para los demás hasta la revelación.
 
 ## Ranking
@@ -40,7 +42,10 @@ Después de un cambio, quien ya tenía el juego abierto debe recargar con **Ctrl
 ## Editar contenido
 
 - **Equipos, fichas y cadenas:** `src/data/equipment.ts`
-- **Planta (cuartos, muros, puertas):** `src/data/map.ts`
+- **Preguntas de monitoreo y emergencia:** `src/data/challenges.ts`
+- **Plantas base (cuartos y puertas):** `src/data/plans.ts`; nombres de los cuartos en `src/data/map.ts`
+- **Qué equipo va en cada cuarto:** `src/data/layout.ts` (`CONTENTS`)
+- Después de tocar plantas o equipos: `npm run revisar` prueba cientos de mapas.
 - **Fotos opcionales:** `public/images/<id>.png|jpg|webp` (ver `public/images/LEEME.txt`)
 
 ## Probar cambios en tu computadora

@@ -1,4 +1,4 @@
-import { ROOM_BY_ID } from '../data/map';
+import { KIND_LABEL } from '../data/challenges';
 import { MAX_POINTS, rankFor, VERDICT_LABEL, type RoundResult } from '../game/scoring';
 import type { Settings } from '../types';
 import SaveScore from './SaveScore';
@@ -57,7 +57,7 @@ export default function Summary({ results, settings, onReplay, onMenu }: Props) 
             <thead className="bg-slate-900/70 text-[10px] uppercase tracking-wider text-slate-500">
               <tr>
                 <th className="px-3 py-2">#</th>
-                <th className="px-3 py-2">Equipo</th>
+                <th className="px-3 py-2">Pregunta</th>
                 <th className="hidden px-3 py-2 sm:table-cell">Cuarto correcto</th>
                 <th className="px-3 py-2">Resultado</th>
                 <th className="px-3 py-2 text-right">Pts</th>
@@ -68,13 +68,13 @@ export default function Summary({ results, settings, onReplay, onMenu }: Props) 
                 <tr key={i} className="border-t border-slate-800/80">
                   <td className="px-3 py-2 text-slate-500">{i + 1}</td>
                   <td className="px-3 py-2">
-                    <div className="font-semibold text-slate-100">{r.item.name}</div>
+                    <div className="font-semibold text-slate-100">{r.challenge.title}</div>
                     <div className="text-[10.5px] text-slate-500">
-                      {r.item.acronym} · {r.distM.toFixed(1)} m{r.hintUsed ? ' · pista' : ''}
+                      {r.challenge.kind === 'equipo' ? r.challenge.acronym : KIND_LABEL[r.challenge.kind]} · {r.distM.toFixed(1)} m{r.hintUsed ? ' · pista' : ''}
                       {r.timedOut ? ' · tiempo' : ''}
                     </div>
                   </td>
-                  <td className="hidden px-3 py-2 text-slate-400 sm:table-cell">{ROOM_BY_ID[r.item.room].name}</td>
+                  <td className="hidden px-3 py-2 text-slate-400 sm:table-cell">{r.rightRoom}</td>
                   <td className="px-3 py-2 text-slate-300">{VERDICT_LABEL[r.verdict]}</td>
                   <td className="px-3 py-2 text-right font-bold tabular-nums text-white">{fmt(r.points)}</td>
                 </tr>

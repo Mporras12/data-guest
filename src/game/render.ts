@@ -1,8 +1,9 @@
-import { DOORS, PX_PER_M, ROOMS, WALL_RECTS, WORLD } from '../data/map';
-import { itemById, RACKS, type Equipment } from '../data/equipment';
+import { PX_PER_M } from '../data/map';
+import { roomAt, type Layout } from '../data/layout';
+import type { EquipKind, Equipment } from '../data/equipment';
 import type { Engine } from './engine';
 import { PLAYER_R } from './engine';
-import { closestPointOnRect } from './scoring';
+import { bestSpot, closestPointOnRect } from './scoring';
 
 export const COLORS = {
   bg: '#04070d',
@@ -46,11 +47,25 @@ function circle(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, 
   ctx.stroke();
 }
 
+/** Dispositivos de techo o muro: se dibujan como un símbolo con su letra. */
+const DEVICE_MARK: Partial<Record<EquipKind, [letter: string, color: string]>> = {
+  smoke: ['H', '#fb7185'],
+  heat: ['T', '#fb923c'],
+  leak: ['F', '#38bdf8'],
+  h2: ['H2', '#facc15'],
+};
+
 // ─── Equipos en vista superior ───────────────────────────────
 export function drawItem(ctx: CanvasRenderingContext2D, it: Equipment, t: number, mini = false) {
   const col = itemColor(it);
-  const { x, y, w, h } = it;
+  let { x, y, w, h } = it;
   ctx.save();
+  if (h > w && it.kind !== 'rack' && it.kind !== 'inrow' && it.kind !== 'rpp') {
+    // Equipo contra un muro lateral: mismo dibujo, girado 90°
+    ctx.translate(x + w, y);
+    ctx.rotate(Math.PI / 2);
+    [x, y, w, h] = [0, 0, h, w];
+  }
   ctx.lineWidth = mini ? 1 : 1.4;
   ctx.strokeStyle = col;
   ctx.fillStyle = rgba(col, 0.1);
@@ -185,8 +200,8 @@ export function drawItem(ctx: CanvasRenderingContext2D, it: Equipment, t: number
       if (!mini) {
         for (let i = 0; i < 2; i++) {
           const px = x + 10 + i * (w / 2);
-          ctx.strokeRect(px, y + h / 2 - 9, 30, 18);
-          circle(ctx, px + 42, y + h / 2, 11);
+          ctx.strokeRect(px, y + h / 2 - 8, 22, 16);
+          circle(ctx, px + 31, y + h / 2, 9);
         }
       }
       break;
@@ -230,9 +245,97 @@ export function drawItem(ctx: CanvasRenderingContext2D, it: Equipment, t: number
       if (!mini) {
         for (let i = 0; i < 4; i++) {
           ctx.fillStyle = rgba(col, 0.5);
-          ctx.fillRect(x + 14 + i * 36, y + 6, 26, 5);
+          ctx.fillRect(x + (w * (i + 0.5)) / 4 - 11, y + 6, 22, 5);
         }
-        circle(ctx, x + w / 2, y + h + 12, 7);
+        for (const k of [0.25, 0.75]) circle(ctx, x + w * k, y + h - 10, 5); // sillas
+      }
+      break;
+    }
+    case 'water_tank': {
+      const r = Math.min(w, h) / 2;
+      circle(ctx, x + r, y + r, r, true);
+      if (!mini) {
+        ctx.strokeStyle = rgba(col, 0.4);
+        circle(ctx, x + r, y + r, r - 8);
+      }
+      break;
+    }
+    case 'elevator': {
+      ctx.strokeStyle = '#94a3b8';
+      ctx.fillStyle = 'rgba(148,163,184,0.12)';
+      ctx.fillRect(x, y, w, h);
+      ctx.strokeRect(x, y, w, h);
+      if (!mini) {
+        ctx.lineWidth = 0.8;
+        line(ctx, x, y, x + w, y + h);
+        line(ctx, x + w, y, x, y + h);
+      }
+      break;
+    }
+    case 'smoke':
+    case 'heat':
+    case 'leak':
+    case 'h2': {
+      const [letter, c] = DEVICE_MARK[it.kind]!;
+      ctx.strokeStyle = c;
+      ctx.fillStyle = '#0b1220';
+      circle(ctx, x + w / 2, y + h / 2, w / 2, true);
+      if (!mini) {
+        ctx.fillStyle = c;
+        ctx.font = '700 9px ui-monospace, Consolas, monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(letter, x + w / 2, y + h / 2 + 0.5);
+      }
+      break;
+    }
+    case 'temp': {
+      // Sensores al frente de los racks (pasillo frío)
+      ctx.fillStyle = '#38bdf8';
+      if (mini) break;
+      for (let sx = x + 15; sx < x + w; sx += 60) {
+        ctx.beginPath();
+        ctx.arc(sx, y + h / 2, 3, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      break;
+    }
+    case 'camera': {
+      ctx.fillStyle = '#0b1220';
+      circle(ctx, x + w / 2, y + h / 2, w / 2, true);
+      if (!mini) {
+        ctx.fillStyle = col;
+        ctx.fillRect(x + 4, y + 6, 7, 6);
+        ctx.beginPath();
+        ctx.moveTo(x + 11, y + 9);
+        ctx.lineTo(x + 15, y + 6);
+        ctx.lineTo(x + 15, y + 12);
+        ctx.closePath();
+        ctx.fill();
+      }
+      break;
+    }
+    case 'reader': {
+      ctx.fillStyle = '#0b1220';
+      ctx.fillRect(x + 1, y, w - 2, h);
+      ctx.strokeRect(x + 1, y, w - 2, h);
+      ctx.fillStyle = '#22c55e';
+      ctx.fillRect(x + w / 2 - 1.5, y + h / 2 - 1.5, 3, 3);
+      break;
+    }
+    case 'vesda':
+    case 'facp': {
+      const c = '#fb7185';
+      ctx.strokeStyle = c;
+      ctx.fillStyle = '#1a0d16';
+      ctx.fillRect(x, y, w, h);
+      ctx.strokeRect(x, y, w, h);
+      if (!mini) {
+        ctx.fillStyle = c;
+        ctx.font = `700 ${it.kind === 'vesda' ? 8 : 10}px ui-monospace, Consolas, monospace`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(it.acronym, x + w / 2, y + h / 2 + 0.5);
       }
       break;
     }
@@ -257,19 +360,22 @@ export function drawItem(ctx: CanvasRenderingContext2D, it: Equipment, t: number
     }
   }
 
-  if (!mini && it.kind !== 'rack' && it.kind !== 'busway' && it.kind !== 'containment' && w >= 34 && h >= 22) {
+  if (!mini && it.kind !== 'rack' && it.kind !== 'busway' && it.kind !== 'containment' && it.kind !== 'vesda' && it.kind !== 'facp' && w >= 34 && h >= 22) {
     ctx.font = '600 9px ui-monospace, Consolas, monospace';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillStyle = rgba(col, 0.95);
-    const label = it.acronym.length > 9 ? it.acronym.split(' ')[0] : it.acronym;
+    const label = it.acronym.length > 7 ? it.acronym.split(' ')[0] : it.acronym;
+    const tw = ctx.measureText(label).width + 6;
+    ctx.fillStyle = 'rgba(6,11,20,0.8)';
+    ctx.fillRect(x + w / 2 - tw / 2, y + h / 2 - 6, tw, 12);
+    ctx.fillStyle = col;
     ctx.fillText(label, x + w / 2, y + h / 2);
   }
   ctx.restore();
 }
 
 // ─── Escena principal ────────────────────────────────────────
-function drawGrid(ctx: CanvasRenderingContext2D) {
+function drawGrid(ctx: CanvasRenderingContext2D, { world: WORLD }: Layout) {
   ctx.lineWidth = 1;
   for (let gx = 0; gx <= WORLD.w; gx += 20) {
     ctx.strokeStyle = gx % 100 === 0 ? COLORS.grid2 : COLORS.grid;
@@ -281,8 +387,8 @@ function drawGrid(ctx: CanvasRenderingContext2D) {
   }
 }
 
-function drawRooms(ctx: CanvasRenderingContext2D) {
-  for (const room of ROOMS) {
+function drawRooms(ctx: CanvasRenderingContext2D, layout: Layout) {
+  for (const room of layout.rooms) {
     for (const r of room.rects) {
       ctx.fillStyle = room.tint;
       ctx.fillRect(r.x, r.y, r.w, r.h);
@@ -295,8 +401,8 @@ function drawRooms(ctx: CanvasRenderingContext2D) {
   }
 }
 
-function drawWalls(ctx: CanvasRenderingContext2D) {
-  for (const r of WALL_RECTS) {
+function drawWalls(ctx: CanvasRenderingContext2D, layout: Layout) {
+  for (const r of layout.walls) {
     if (r.kind === 'fence') {
       ctx.strokeStyle = rgba(COLORS.fence, 0.55);
       ctx.lineWidth = 2;
@@ -313,17 +419,18 @@ function drawWalls(ctx: CanvasRenderingContext2D) {
       ctx.strokeRect(r.x + 0.5, r.y + 0.5, r.w - 1, r.h - 1);
     }
   }
-  for (const d of DOORS) {
+  for (const d of layout.doors) {
     const horiz = d.y1 === d.y2;
     if (d.kind === 'entrance') {
       ctx.strokeStyle = '#e2e8f0';
       ctx.lineWidth = 2;
-      line(ctx, d.x1, d.y1 - 3, d.x2, d.y2 - 3);
+      const top = d.y1 < layout.world.h / 2; // la entrada puede quedar arriba o abajo
+      line(ctx, d.x1, d.y1 + (top ? 3 : -3), d.x2, d.y2 + (top ? 3 : -3));
       ctx.fillStyle = '#e2e8f0';
       ctx.font = '600 9px ui-monospace, Consolas, monospace';
       ctx.textAlign = 'center';
-      ctx.textBaseline = 'bottom';
-      ctx.fillText('▲ ENTRADA', (d.x1 + d.x2) / 2, d.y1 - 8);
+      ctx.textBaseline = top ? 'top' : 'bottom';
+      ctx.fillText(top ? '▼ ENTRADA' : '▲ ENTRADA', (d.x1 + d.x2) / 2, d.y1 + (top ? 10 : -8));
       continue;
     }
     ctx.strokeStyle = d.kind === 'fence' ? rgba(COLORS.fence, 0.8) : 'rgba(125,211,252,0.85)';
@@ -342,11 +449,11 @@ function drawWalls(ctx: CanvasRenderingContext2D) {
   }
 }
 
-function drawLabels(ctx: CanvasRenderingContext2D) {
+function drawLabels(ctx: CanvasRenderingContext2D, layout: Layout) {
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.font = '700 12px ui-monospace, Consolas, monospace';
-  for (const room of ROOMS) {
+  for (const room of layout.rooms) {
     room.label.forEach((ln, i) => {
       ctx.fillStyle = 'rgba(4,7,13,0.75)';
       const wTxt = ctx.measureText(ln).width;
@@ -440,22 +547,26 @@ function drawOthers(ctx: CanvasRenderingContext2D, e: Engine) {
 }
 
 function drawReveal(ctx: CanvasRenderingContext2D, e: Engine) {
-  const it = itemById(e.revealId);
-  if (!it) return;
+  const target = e.revealed;
+  if (!target) return;
   const t = e.time - e.revealAt;
   const prog = Math.min(1, t / 0.9);
 
-  // Objetivo
+  // Todos los lugares correctos; resalta más el que contó para alguien
   const pulse = 4 + Math.sin(e.time * 5) * 3;
-  ctx.strokeStyle = COLORS.ok;
-  ctx.lineWidth = 2.5;
-  ctx.strokeRect(it.x - pulse, it.y - pulse, it.w + pulse * 2, it.h + pulse * 2);
-  ctx.fillStyle = 'rgba(34,197,94,0.15)';
-  ctx.fillRect(it.x, it.y, it.w, it.h);
+  const chosen = new Set(e.guesses.map((g) => bestSpot(e.layout, target.spots, g)));
+  for (const it of target.spots) {
+    ctx.strokeStyle = COLORS.ok;
+    ctx.lineWidth = chosen.has(it) ? 3 : 1.8;
+    const p = chosen.has(it) ? pulse : 3;
+    ctx.strokeRect(it.x - p, it.y - p, it.w + p * 2, it.h + p * 2);
+    ctx.fillStyle = 'rgba(34,197,94,0.18)';
+    ctx.fillRect(it.x, it.y, it.w, it.h);
+  }
 
   const multi = e.guesses.length > 1 || e.guesses.some((g) => g.label);
   for (const g of e.guesses) {
-    const c = closestPointOnRect(g, it);
+    const c = closestPointOnRect(g, bestSpot(e.layout, target.spots, g));
     const ex = g.x + (c.x - g.x) * prog;
     const ey = g.y + (c.y - g.y) * prog;
     ctx.strokeStyle = multi ? g.color : '#f8fafc';
@@ -477,7 +588,7 @@ function drawReveal(ctx: CanvasRenderingContext2D, e: Engine) {
   // Distancia (solo en partida individual)
   const g = e.guesses[0];
   if (!multi && g && prog >= 1) {
-    const c = closestPointOnRect(g, it);
+    const c = closestPointOnRect(g, bestSpot(e.layout, target.spots, g));
     const d = Math.hypot(c.x - g.x, c.y - g.y) / PX_PER_M;
     const txt = d < 0.05 ? '¡En el blanco!' : `${d.toFixed(1)} m`;
     const mx = (g.x + c.x) / 2;
@@ -508,11 +619,11 @@ export function renderScene(ctx: CanvasRenderingContext2D, e: Engine, cw: number
   ctx.scale(cam.scale, cam.scale);
   ctx.translate(-cam.x, -cam.y);
 
-  drawGrid(ctx);
-  drawRooms(ctx);
+  drawGrid(ctx, e.layout);
+  drawRooms(ctx, e.layout);
   for (const it of e.visibleItems()) drawItem(ctx, it, e.time);
-  drawWalls(ctx);
-  if (e.showLabels) drawLabels(ctx);
+  drawWalls(ctx, e.layout);
+  if (e.showLabels) drawLabels(ctx, e.layout);
 
   // Ruta y marcador de clic
   if (e.path.length && e.phase !== 'reveal') {
@@ -533,8 +644,8 @@ export function renderScene(ctx: CanvasRenderingContext2D, e: Engine, cw: number
   }
 
   // Hover
-  const hov = itemById(e.hoverId);
-  if (hov && e.visibleItems().includes(hov)) {
+  const hov = e.hover;
+  if (hov) {
     ctx.strokeStyle = '#f8fafc';
     ctx.lineWidth = 1.5;
     ctx.strokeRect(hov.x - 3, hov.y - 3, hov.w + 6, hov.h + 6);
@@ -571,7 +682,7 @@ export function renderScene(ctx: CanvasRenderingContext2D, e: Engine, cw: number
 }
 
 // ─── Minimapa ────────────────────────────────────────────────
-export function minimapTransform(w: number, h: number) {
+export function minimapTransform(w: number, h: number, { world: WORLD }: Layout) {
   const s = Math.min(w / WORLD.w, h / WORLD.h);
   const ox = (w - WORLD.w * s) / 2;
   const oy = (h - WORLD.h * s) / 2;
@@ -579,30 +690,25 @@ export function minimapTransform(w: number, h: number) {
 }
 
 export function drawMinimap(ctx: CanvasRenderingContext2D, e: Engine, w: number, h: number) {
-  const { s, ox, oy } = minimapTransform(w, h);
+  const { s, ox, oy } = minimapTransform(w, h, e.layout);
   ctx.fillStyle = 'rgba(4,7,13,0.92)';
   ctx.fillRect(0, 0, w, h);
   ctx.save();
   ctx.translate(ox, oy);
   ctx.scale(s, s);
 
-  const here = ROOMS.find((r) => r.rects.some((q) => e.player.x >= q.x && e.player.x <= q.x + q.w && e.player.y >= q.y && e.player.y <= q.y + q.h));
-  for (const room of ROOMS) {
+  const here = e.showLabels ? roomAt(e.layout, e.player.x, e.player.y) : null;
+  for (const room of e.layout.rooms) {
     for (const r of room.rects) {
       ctx.fillStyle = room === here && e.phase !== 'reveal' ? 'rgba(34,197,94,0.18)' : room.tint.replace(/[\d.]+\)$/, '0.12)');
       ctx.fillRect(r.x, r.y, r.w, r.h);
     }
   }
-  for (const r of RACKS) {
-    ctx.fillStyle = '#334155';
-    ctx.fillRect(r.x, r.y, r.w, r.h);
-  }
   for (const it of e.visibleItems()) {
-    if (it.kind === 'rack') continue;
-    ctx.fillStyle = rgba(itemColor(it), 0.75);
+    ctx.fillStyle = it.kind === 'rack' ? '#334155' : rgba(itemColor(it), 0.75);
     ctx.fillRect(it.x, it.y, it.w, it.h);
   }
-  for (const r of WALL_RECTS) {
+  for (const r of e.layout.walls) {
     ctx.fillStyle = r.kind === 'fence' ? rgba(COLORS.fence, 0.5) : '#5aa9f5';
     ctx.fillRect(r.x, r.y, r.w, r.h);
   }
@@ -610,33 +716,35 @@ export function drawMinimap(ctx: CanvasRenderingContext2D, e: Engine, w: number,
   if (e.showLabels) {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.font = `700 ${Math.round(9 / s)}px ui-monospace, Consolas, monospace`;
     ctx.fillStyle = 'rgba(191,219,254,0.85)';
-    for (const room of ROOMS) {
+    const size = Math.round(8 / s);
+    for (const room of e.layout.rooms) {
+      if (room.type === 'corr') continue;
       const r = room.rects[0];
-      const lx = room.id === 'gallery' ? 820 : r.x + r.w / 2;
-      const ly = room.id === 'gallery' ? 470 : r.y + r.h / 2;
-      if (room.id === 'gallery') {
-        ctx.save();
-        ctx.translate(lx, ly);
-        ctx.rotate(-Math.PI / 2);
-        ctx.fillText(room.short, 0, 0);
-        ctx.restore();
-      } else ctx.fillText(room.short, lx, ly);
+      ctx.save();
+      ctx.translate(r.x + r.w / 2, r.y + r.h / 2);
+      // Sala angosta: texto vertical, un poco más chico si hace falta
+      const vertical = r.h > r.w * 1.3;
+      if (vertical) ctx.rotate(-Math.PI / 2);
+      ctx.font = `700 ${size}px ui-monospace, Consolas, monospace`;
+      const fit = Math.min(1, (vertical ? r.h : r.w) / (ctx.measureText(room.short).width + 10));
+      ctx.scale(fit, fit);
+      if (fit > 0.75) ctx.fillText(room.short, 0, 0); // las salas chicas van sin nombre
+      ctx.restore();
     }
   }
 
   if (e.phase === 'reveal') {
-    const it = itemById(e.revealId);
-    if (it) {
+    const target = e.revealed;
+    if (target) {
       ctx.strokeStyle = COLORS.ok;
       ctx.lineWidth = 3 / s;
-      ctx.strokeRect(it.x - 6, it.y - 6, it.w + 12, it.h + 12);
+      for (const it of target.spots) ctx.strokeRect(it.x - 6, it.y - 6, it.w + 12, it.h + 12);
       for (const g of e.guesses) {
         ctx.strokeStyle = g.color;
         ctx.lineWidth = 1 / s;
         ctx.setLineDash([6 / s, 4 / s]);
-        const c = closestPointOnRect(g, it);
+        const c = closestPointOnRect(g, bestSpot(e.layout, target.spots, g));
         line(ctx, g.x, g.y, c.x, c.y);
         ctx.setLineDash([]);
         ctx.fillStyle = g.color;

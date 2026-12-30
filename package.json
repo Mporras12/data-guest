@@ -1,12 +1,13 @@
 {
   "name": "data-guest",
   "private": true,
-  "version": "3.0.0",
+  "version": "4.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite --port 3000",
     "build": "tsc --noEmit && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "revisar": "esbuild scripts/revisar-mapas.ts --bundle --platform=node --format=esm --outfile=node_modules/.tmp/revisar.mjs --log-level=warning && node node_modules/.tmp/revisar.mjs"
   },
   "engines": {
     "node": ">=20"

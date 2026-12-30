@@ -1,5 +1,5 @@
 import type { Settings } from '../types';
-import { TARGETS } from '../data/equipment';
+import { poolSize } from '../data/challenges';
 import { Kbd, Segmented } from './common';
 
 interface Props {
@@ -11,9 +11,6 @@ interface Props {
 }
 
 export default function Menu({ settings, onChange, onStart, onMulti, onRanking }: Props) {
-  const nElec = TARGETS.filter((t) => t.category === 'electrico').length;
-  const nMech = TARGETS.filter((t) => t.category === 'mecanico').length;
-
   return (
     <div className="relative min-h-[100dvh] w-full overflow-y-auto bg-[#04070d] text-slate-200">
       <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(rgba(56,189,248,0.05)_1px,transparent_1px),linear-gradient(90deg,rgba(56,189,248,0.05)_1px,transparent_1px)] bg-[size:24px_24px]" />
@@ -26,8 +23,8 @@ export default function Menu({ settings, onChange, onStart, onMulti, onRanking }
             DATA<span className="text-emerald-400">GUEST</span>
           </h1>
           <p className="mx-auto mt-3 max-w-xl text-sm leading-relaxed text-slate-400">
-            Recorre la planta de un Data Center y ubica cada equipo eléctrico y mecánico en su lugar real. Mientras más
-            cerca quedes, más puntos ganas: hasta <b className="text-slate-200">5,000 por ronda</b>.
+            Recorre la planta de un Data Center: ubica equipos y sensores, decide dónde se monitorea cada alarma y atiende
+            emergencias. <b className="text-slate-200">La planta cambia en cada partida.</b> Hasta <b className="text-slate-200">5,000 por ronda</b>.
           </p>
         </header>
 
@@ -69,15 +66,15 @@ export default function Menu({ settings, onChange, onStart, onMulti, onRanking }
           </div>
           <div>
             <label className="mb-1.5 block text-[10px] font-semibold uppercase tracking-[0.25em] text-slate-500">
-              Equipos
+              Preguntas
             </label>
             <Segmented
               value={settings.pool}
               onChange={(pool) => onChange({ ...settings, pool })}
               options={[
-                { value: 'mixto', label: `Mixto (${nElec + nMech})` },
-                { value: 'electrico', label: `Eléctricos (${nElec})` },
-                { value: 'mecanico', label: `Mecánicos (${nMech})` },
+                { value: 'mixto', label: `Mixto (${poolSize('mixto')})` },
+                { value: 'electrico', label: `Eléctricos (${poolSize('electrico')})` },
+                { value: 'mecanico', label: `Mecánicos (${poolSize('mecanico')})` },
               ]}
             />
           </div>
@@ -118,7 +115,7 @@ export default function Menu({ settings, onChange, onStart, onMulti, onRanking }
         <section className="grid gap-3 text-[12.5px] text-slate-400 sm:grid-cols-3">
           <div className="rounded-lg border border-slate-800 bg-[#060b14]/80 p-4">
             <div className="mb-1 font-bold text-slate-200">1 · Lee el objetivo</div>
-            El panel lateral muestra el equipo a ubicar. Puedes pedir una pista a cambio de 15 % de los puntos.
+            Puede ser “¿dónde va?”, “¿dónde se monitorea?” o una emergencia. La pista cuesta 15 % de los puntos.
           </div>
           <div className="rounded-lg border border-slate-800 bg-[#060b14]/80 p-4">
             <div className="mb-1 font-bold text-slate-200">2 · Camina la planta</div>
@@ -126,7 +123,7 @@ export default function Menu({ settings, onChange, onStart, onMulti, onRanking }
           </div>
           <div className="rounded-lg border border-slate-800 bg-[#060b14]/80 p-4">
             <div className="mb-1 font-bold text-slate-200">3 · Ubícalo</div>
-            Pulsa <Kbd>Espacio</Kbd>. Cuarto correcto = hasta 5,000 pts; cuarto vecino en la cadena = puntaje parcial.
+            Pulsa <Kbd>Espacio</Kbd>. Si hay varios lugares correctos, cuenta el más cercano. Un cuarto relacionado da puntaje parcial.
           </div>
         </section>
       </div>
