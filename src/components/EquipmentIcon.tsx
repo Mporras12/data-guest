@@ -273,6 +273,130 @@ const SHAPES: Record<EquipKind, ReactNode> = {
       ))}
     </>
   ),
+  water_tank: (
+    <>
+      <ellipse cx={80} cy={22} rx={46} ry={10} />
+      <path d="M34 22 V82 a46 10 0 0 0 92 0 V22" />
+      <path d="M34 46 q11 7 23 0 t23 0 t23 0 t23 0" />
+      <path d="M126 76 H146" />
+    </>
+  ),
+  telecom: (
+    <>
+      <rect x={34} y={6} width={40} height={88} />
+      <rect x={86} y={6} width={40} height={88} />
+      {range(5).map((i) => (
+        <g key={i}>
+          <rect x={40} y={14 + i * 15} width={28} height={8} />
+          <rect x={92} y={14 + i * 15} width={28} height={8} />
+          <path d={`M68 ${18 + i * 15} C78 ${26 + i * 15} 82 ${26 + i * 15} 92 ${18 + i * 15}`} />
+        </g>
+      ))}
+    </>
+  ),
+  elevator: (
+    <>
+      <rect x={46} y={8} width={68} height={86} />
+      <line x1={80} y1={22} x2={80} y2={94} />
+      <line x1={46} y1={22} x2={114} y2={22} />
+      <path d="M74 17 l3 -4 l3 4 M84 13 l3 4 l3 -4" />
+    </>
+  ),
+  facp: (
+    <>
+      <rect x={42} y={8} width={76} height={84} rx={3} />
+      <rect x={52} y={18} width={56} height={20} />
+      <circle cx={60} cy={50} r={4} />
+      <circle cx={80} cy={50} r={4} />
+      <circle cx={100} cy={50} r={4} />
+      <path d="M80 62 q-12 12 0 22 q12 -10 0 -22" />
+    </>
+  ),
+  vesda: (
+    <>
+      <path d="M10 14 H120 V40" />
+      {[24, 48, 72, 96].map((x) => (
+        <g key={x}>
+          <circle cx={x} cy={14} r={3} />
+          <path d={`M${x} 34 V22`} strokeDasharray="3 3" />
+        </g>
+      ))}
+      <rect x={92} y={40} width={56} height={48} rx={4} />
+      <circle cx={110} cy={62} r={10} />
+      {range(4).map((i) => (
+        <line key={i} x1={130} y1={50 + i * 9} x2={140} y2={50 + i * 9} />
+      ))}
+    </>
+  ),
+  smoke: (
+    <>
+      <line x1={20} y1={18} x2={140} y2={18} />
+      <path d="M52 18 V28 H108 V18" />
+      <path d="M46 28 H114 L104 46 H56 Z" />
+      <path d="M60 88 q-8 -10 0 -18 t0 -14 M80 88 q-8 -10 0 -18 t0 -14 M100 88 q-8 -10 0 -18 t0 -14" />
+    </>
+  ),
+  heat: (
+    <>
+      <line x1={20} y1={14} x2={140} y2={14} />
+      <path d="M52 14 V24 H108 V14" />
+      <path d="M46 24 H114 L104 40 H56 Z" />
+      <circle cx={80} cy={46} r={6} />
+      <path d="M80 60 q-16 16 0 32 q16 -16 0 -32" />
+    </>
+  ),
+  temp: (
+    <>
+      <rect x={24} y={6} width={50} height={88} />
+      {[20, 50, 80].map((y) => (
+        <g key={y}>
+          <circle cx={74} cy={y} r={5} />
+          <path d={`M112 ${y} H88 M94 ${y - 5} L88 ${y} L94 ${y + 5}`} />
+        </g>
+      ))}
+      <path d="M128 60 V22 a6 6 0 0 1 12 0 V60 a11 11 0 1 1 -12 0" />
+    </>
+  ),
+  leak: (
+    <>
+      <path d="M10 26 H92 V40" />
+      <path d="M10 14 H104 V40" />
+      <path d="M98 48 q-10 14 0 20 q10 -6 0 -20" />
+      <path d="M14 82 q12 -8 24 0 t24 0 t24 0 t24 0 t24 0" />
+      <line x1={10} y1={92} x2={150} y2={92} strokeDasharray="8 4" />
+    </>
+  ),
+  h2: (
+    <>
+      <rect x={50} y={20} width={60} height={60} rx={6} />
+      <text x={62} y={58} fontSize={24} fontWeight={700} fill="currentColor" stroke="none">H₂</text>
+      <circle cx={30} cy={70} r={5} />
+      <circle cx={24} cy={46} r={7} />
+      <circle cx={34} cy={24} r={5} />
+      <circle cx={130} cy={66} r={6} />
+      <circle cx={136} cy={34} r={8} />
+    </>
+  ),
+  camera: (
+    <>
+      <path d="M30 34 L112 22 L118 48 L36 60 Z" />
+      <circle cx={122} cy={34} r={9} />
+      <path d="M62 56 V76 H34" />
+      <line x1={34} y1={62} x2={34} y2={92} />
+      <path d="M136 26 L152 16 M138 38 L154 40" />
+    </>
+  ),
+  reader: (
+    <>
+      <rect x={24} y={8} width={50} height={86} />
+      <circle cx={66} cy={52} r={3} />
+      <rect x={96} y={26} width={34} height={52} rx={4} />
+      <circle cx={113} cy={36} r={3} />
+      {range(9).map((i) => (
+        <circle key={i} cx={105 + (i % 3) * 8} cy={50 + Math.floor(i / 3) * 9} r={1.5} />
+      ))}
+    </>
+  ),
   console: (
     <>
       {[24, 62, 100].map((x) => (

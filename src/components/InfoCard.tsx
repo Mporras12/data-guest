@@ -1,14 +1,14 @@
-import { ROOM_BY_ID } from '../data/map';
-import type { Equipment } from '../data/equipment';
+import { monitoredAt, type Spec } from '../data/equipment';
 import { CategoryBadge, ChainView, EquipmentImage } from './common';
 
 interface Props {
-  item: Equipment;
-  showRoom: boolean;
+  item: Spec;
+  /** Nombre de la sala; vacío en modo Experto mientras se busca. */
+  room?: string;
   onClose: () => void;
 }
 
-export default function InfoCard({ item, showRoom, onClose }: Props) {
+export default function InfoCard({ item, room, onClose }: Props) {
   return (
     <div className="pointer-events-auto absolute right-3 top-16 z-20 max-h-[calc(100%-5rem)] w-[min(360px,calc(100%-1.5rem))] overflow-y-auto rounded-lg border border-sky-800/70 bg-[#060b14]/95 shadow-2xl shadow-black/60 backdrop-blur animate-[fadeIn_.15s_ease-out]">
       <div className="flex items-start justify-between gap-2 border-b border-slate-800 px-4 py-3">
@@ -56,11 +56,15 @@ export default function InfoCard({ item, showRoom, onClose }: Props) {
 
         <ChainView chain={item.chain} node={item.chainNode} />
 
-        {showRoom && (
-          <p className="text-[11px] text-slate-500">
-            Ubicación: <span className="text-slate-300">{ROOM_BY_ID[item.room].name}</span>
-          </p>
-        )}
+        <p className="text-[11px] text-slate-500">
+          Se monitorea en: <span className="text-slate-300">{monitoredAt(item)}</span>
+          {room && (
+            <>
+              <br />
+              Ubicación: <span className="text-slate-300">{room}</span>
+            </>
+          )}
+        </p>
       </div>
     </div>
   );

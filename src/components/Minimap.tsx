@@ -28,7 +28,7 @@ export default function Minimap({ engine }: { engine: Engine }) {
     const r = ev.currentTarget.getBoundingClientRect();
     const sx = ((ev.clientX - r.left) / r.width) * W;
     const sy = ((ev.clientY - r.top) / r.height) * H;
-    const { s, ox, oy } = minimapTransform(W, H);
+    const { s, ox, oy } = minimapTransform(W, H, engine.layout);
     engine.moveTo({ x: (sx - ox) / s, y: (sy - oy) / s });
   };
 
