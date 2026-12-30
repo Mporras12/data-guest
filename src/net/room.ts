@@ -10,7 +10,8 @@
 //   locks/{uid}    dónde y cuándo ubicó, con su ronda
 //   hints/{uid}    ronda en la que pidió pista
 //   pos/{uid}      posición en vivo
-import { itemById, pickRounds } from '../data/equipment';
+import { challengeById, pickRounds, type Challenge } from '../data/challenges';
+import { layoutFor } from '../data/layout';
 import { ROUNDS_PER_GAME, scoreGuess } from '../game/scoring';
 import {
   MAX_PLAYERS,
@@ -33,6 +34,7 @@ interface DbPlayer {
   online: boolean;
 }
 interface DbGame {
+  /** También es la semilla del mapa: con el mismo id, todos arman la misma planta. */
   id: string;
   phase: RoomPhase;
   rounds?: string[];
@@ -252,7 +254,7 @@ export class RoomSession {
     this.writeGame({
       id: randomCode(10),
       phase: 'search',
-      rounds: pickRounds(this.settings.pool, ROUNDS_PER_GAME).map((t) => t.id),
+      rounds: pickRounds(this.settings.pool, ROUNDS_PER_GAME),
       roundIdx: 0,
       roundId: (this.game?.roundId ?? 0) + 1,
       timer: this.settings.timer,
@@ -328,10 +330,10 @@ export class RoomSession {
   private endRound() {
     const g = this.game;
     if (g?.phase !== 'search' || this.closing === g.roundId) return;
-    const item = itemById(g.rounds?.[g.roundIdx] ?? null);
-    if (!item) return;
+    const challenge = challengeById(layoutFor(g.id), g.rounds?.[g.roundIdx]);
+    if (!challenge) return;
     this.closing = g.roundId;
-    const results = this.scoreRound(g, item);
+    const results = this.scoreRound(g, challenge);
     const totals = { ...(g.totals ?? {}) };
     for (const r of results) totals[r.playerId] = (totals[r.playerId] ?? 0) + r.points;
     const roundId = g.roundId;
@@ -347,7 +349,7 @@ export class RoomSession {
       });
   }
 
-  private scoreRound(g: DbGame, item: NonNullable<ReturnType<typeof itemById>>): PlayerRoundResult[] {
+  private scoreRound(g: DbGame, challenge: Challenge): PlayerRoundResult[] {
     const windowMs = (g.timer || NO_LIMIT_BONUS_WINDOW) * 1000;
     const results: PlayerRoundResult[] = [];
     for (const [id, p] of Object.entries(this.players)) {
@@ -356,7 +358,7 @@ export class RoomSession {
       const last = this.pos[id]?.r === g.roundId ? this.pos[id] : null;
       const guess = lock ?? last ?? SPAWN_GUESS;
       const hintUsed = this.hints[id] === g.roundId;
-      const r = scoreGuess(item, { x: guess.x, y: guess.y }, hintUsed, !lock);
+      const r = scoreGuess(layoutFor(g.id), challenge, { x: guess.x, y: guess.y }, hintUsed, !lock);
       const inRoom = r.verdict === 'exacto' || r.verdict === 'cuarto';
       const elapsed = lock ? Math.max(0, lock.t - g.startedAt) : windowMs;
       const bonus = lock && inRoom ? Math.round(SPEED_BONUS_MAX * Math.max(0, 1 - elapsed / windowMs)) : 0;
