@@ -1,5 +1,7 @@
-import { CELL, SPAWN, WALL_RECTS, WORLD } from '../data/map';
-import { ALL_ITEMS, SOLID_RECTS, type Equipment } from '../data/equipment';
+import { CELL } from '../data/map';
+import { solidRects, type Layout } from '../data/layout';
+import type { Equipment } from '../data/equipment';
+import type { Challenge } from '../data/challenges';
 import { Grid, type Pt } from './grid';
 
 export type EnginePhase = 'search' | 'locked' | 'reveal' | 'explore';
@@ -23,7 +25,7 @@ export interface RevealGuess {
   label: string;
 }
 
-const SPEED = 230; // px/s ≈ 11.5 m/s (ritmo de juego)
+const SPEED = 260; // px/s ≈ 13 m/s (ritmo de juego)
 export const PLAYER_R = 7;
 
 const KEYMAP: Record<string, [number, number]> = {
@@ -38,38 +40,46 @@ const KEYMAP: Record<string, [number, number]> = {
 };
 
 export class Engine {
-  readonly grid = new Grid(WORLD.w, WORLD.h, CELL, [...WALL_RECTS, ...SOLID_RECTS]);
-  player = { x: SPAWN.x, y: SPAWN.y, angle: -Math.PI / 2, moving: false };
+  readonly grid: Grid;
+  player: { x: number; y: number; angle: number; moving: boolean };
   path: Pt[] = [];
   keys = new Set<string>();
   phase: EnginePhase = 'search';
+  /** Equipo que no se dibuja mientras se busca. */
   hiddenId: string | null = null;
-  revealId: string | null = null;
+  revealed: Challenge | null = null;
   guesses: RevealGuess[] = [];
   others: OtherPlayer[] = [];
   selfColor = '#22c55e';
   selfName = '';
-  hoverId: string | null = null;
+  hover: Equipment | null = null;
   showLabels = true;
   elapsed = 0;
   time = 0;
   revealAt = 0;
   marker: { x: number; y: number; t: number } | null = null;
-  camera = { x: SPAWN.x, y: SPAWN.y, scale: 1 };
+  camera: { x: number; y: number; scale: number };
   view = { w: 1, h: 1 };
   private stuck = 0;
   private snap = true;
 
-  startRound(hiddenId: string | null, explore = false) {
-    this.player = { x: SPAWN.x, y: SPAWN.y, angle: -Math.PI / 2, moving: false };
+  constructor(readonly layout: Layout) {
+    const { world, spawn } = layout;
+    this.grid = new Grid(world.w, world.h, CELL, solidRects(layout));
+    this.player = { ...spawn, angle: -Math.PI / 2, moving: false };
+    this.camera = { ...spawn, scale: 1 };
+  }
+
+  startRound(challenge: Challenge | null, explore = false) {
+    this.player = { ...this.layout.spawn, angle: -Math.PI / 2, moving: false };
     this.path = [];
     this.keys.clear();
     this.phase = explore ? 'explore' : 'search';
-    this.hiddenId = hiddenId;
-    this.revealId = null;
+    this.hiddenId = challenge?.hide ?? null;
+    this.revealed = null;
     this.guesses = [];
     this.others = [];
-    this.hoverId = null;
+    this.hover = null;
     this.elapsed = 0;
     this.marker = null;
     this.snap = true;
@@ -83,9 +93,10 @@ export class Engine {
     this.keys.clear();
   }
 
-  reveal(id: string, guesses: RevealGuess[]) {
+  reveal(challenge: Challenge, guesses: RevealGuess[]) {
     this.phase = 'reveal';
-    this.revealId = id;
+    this.revealed = challenge;
+    this.hover = null;
     this.guesses = guesses;
     this.others = [];
     this.path = [];
@@ -104,8 +115,8 @@ export class Engine {
   }
 
   visibleItems(): Equipment[] {
-    if ((this.phase !== 'search' && this.phase !== 'locked') || !this.hiddenId) return ALL_ITEMS;
-    return ALL_ITEMS.filter((i) => i.id !== this.hiddenId);
+    if ((this.phase !== 'search' && this.phase !== 'locked') || !this.hiddenId) return this.layout.items;
+    return this.layout.items.filter((i) => i.id !== this.hiddenId);
   }
 
   itemAt(p: Pt): Equipment | null {
@@ -216,10 +227,12 @@ export class Engine {
   }
 
   fitScale(cw: number, ch: number) {
-    return Math.min(cw / (WORLD.w + 40), ch / (WORLD.h + 40));
+    const { world } = this.layout;
+    return Math.min(cw / (world.w + 40), ch / (world.h + 40));
   }
 
   updateCamera(cw: number, ch: number, dt: number) {
+    const { world } = this.layout;
     this.view = { w: cw, h: ch };
     const fit = this.fitScale(cw, ch);
     let ts: number;
@@ -227,14 +240,14 @@ export class Engine {
     let ty: number;
     if (this.phase === 'reveal') {
       ts = fit;
-      tx = WORLD.w / 2;
-      ty = WORLD.h / 2;
+      tx = world.w / 2;
+      ty = world.h / 2;
     } else {
       ts = Math.max(fit, Math.min(cw / 820, ch / 560));
       const halfW = cw / 2 / ts;
       const halfH = ch / 2 / ts;
-      tx = WORLD.w * ts <= cw ? WORLD.w / 2 : Math.max(halfW - 20, Math.min(this.player.x, WORLD.w - halfW + 20));
-      ty = WORLD.h * ts <= ch ? WORLD.h / 2 : Math.max(halfH - 20, Math.min(this.player.y, WORLD.h - halfH + 20));
+      tx = world.w * ts <= cw ? world.w / 2 : Math.max(halfW - 20, Math.min(this.player.x, world.w - halfW + 20));
+      ty = world.h * ts <= ch ? world.h / 2 : Math.max(halfH - 20, Math.min(this.player.y, world.h - halfH + 20));
     }
     const c = this.camera;
     if (this.snap) {
