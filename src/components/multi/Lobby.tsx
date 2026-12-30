@@ -93,7 +93,7 @@ export default function Lobby({ state, me, session, onLeave }: Props) {
               />
             </div>
             <div>
-              <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-[0.25em] text-slate-500">Equipos</div>
+              <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-[0.25em] text-slate-500">Preguntas</div>
               <Segmented
                 value={s.pool}
                 onChange={(pool) => set({ pool })}

@@ -1,14 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Engine } from '../../game/engine';
-import { ROOM_BY_ID, roomAt, type RoomId } from '../../data/map';
-import { itemById, type Equipment } from '../../data/equipment';
-import { HINT_PENALTY, MAX_POINTS, VERDICT_LABEL, type Verdict } from '../../game/scoring';
+import { layoutFor, roomAt, roomById } from '../../data/layout';
+import { challengeById } from '../../data/challenges';
+import type { Equipment, Spec } from '../../data/equipment';
+import { bestSpot, HINT_PENALTY, MAX_POINTS, VERDICT_LABEL, type Verdict } from '../../game/scoring';
 import { SPEED_BONUS_MAX, type Identity, type RoomState } from '../../net/protocol';
 import type { RoomSession } from '../../net/room';
 import GameCanvas from '../GameCanvas';
 import Minimap from '../Minimap';
 import InfoCard from '../InfoCard';
-import { CategoryBadge, ChainView, EquipmentImage, Kbd } from '../common';
+import { actionLabel, ChallengeAnswer, ChallengePrompt } from '../ChallengeView';
+import { Kbd } from '../common';
 
 interface Props {
   state: RoomState;
@@ -27,16 +29,18 @@ const VERDICT_COLOR: Record<Verdict, string> = {
 const fmt = (n: number) => n.toLocaleString('es-MX');
 
 export default function MultiPlay({ state, me, session, onLeave }: Props) {
-  const engine = useMemo(() => new Engine(), []);
+  // Todos arman la misma planta a partir del id de la partida
+  const layout = useMemo(() => layoutFor(state.gameId), [state.gameId]);
+  const engine = useMemo(() => new Engine(layout), [layout]);
   const isHost = state.hostId === me.clientId;
   const offset = state.serverNow - state.receivedAt;
   const expert = state.settings.difficulty === 'experto';
-  const target = itemById(state.targetId);
+  const target = useMemo(() => challengeById(layout, state.targetId), [layout, state.targetId]);
   const meP = state.players.find((p) => p.id === me.clientId);
   const myResult = state.results.find((r) => r.playerId === me.clientId);
 
-  const [info, setInfo] = useState<Equipment | null>(null);
-  const [roomId, setRoomId] = useState<RoomId | null>(null);
+  const [info, setInfo] = useState<Spec | Equipment | null>(null);
+  const [roomName, setRoomName] = useState('');
   const [now, setNow] = useState(Date.now());
   const [hintShown, setHintShown] = useState(false);
   const [locked, setLocked] = useState(false);
@@ -53,19 +57,18 @@ export default function MultiPlay({ state, me, session, onLeave }: Props) {
   const handled = useRef('');
   useEffect(() => {
     const key = `${state.roundId}:${state.phase}`;
-    if (handled.current === key || !state.targetId) return;
+    if (handled.current === key || !target) return;
     handled.current = key;
     if (state.phase === 'search') {
-      engine.startRound(state.targetId);
+      engine.startRound(target);
       const alreadyLocked = !!stateRef.current.players.find((p) => p.id === me.clientId)?.locked;
       if (alreadyLocked) engine.lock();
       setLocked(alreadyLocked);
       setHintShown(!!stateRef.current.players.find((p) => p.id === me.clientId)?.hintUsed);
       setInfo(null);
     } else if (state.phase === 'reveal') {
-      engine.hiddenId = state.targetId;
       engine.reveal(
-        state.targetId,
+        target,
         state.results
           .filter((r) => r.guess)
           .map((r) => ({
@@ -77,7 +80,7 @@ export default function MultiPlay({ state, me, session, onLeave }: Props) {
       );
       setInfo(null);
     }
-  }, [engine, state.roundId, state.phase, state.targetId, state.results, me.clientId]);
+  }, [engine, state.roundId, state.phase, target, state.results, me.clientId]);
 
   // Avisos "X ya ubicó"
   const prevLocked = useRef<Set<string>>(new Set());
@@ -155,16 +158,15 @@ export default function MultiPlay({ state, me, session, onLeave }: Props) {
   useEffect(() => {
     const id = window.setInterval(() => {
       setNow(Date.now());
-      const r = roomAt(engine.player.x, engine.player.y);
-      setRoomId(r ? r.id : null);
+      setRoomName(roomAt(layout, engine.player.x, engine.player.y)?.name ?? 'Exterior');
     }, 200);
     return () => window.clearInterval(id);
-  }, [engine]);
+  }, [engine, layout]);
 
   const timeLeft =
     state.phase === 'search' && state.roundEndsAt ? Math.max(0, (state.roundEndsAt - (now + offset)) / 1000) : null;
   const lowTime = timeLeft !== null && timeLeft <= 10;
-  const roomLabel = expert ? 'Ubicación oculta' : roomId ? ROOM_BY_ID[roomId].name : 'Exterior';
+  const roomLabel = expert ? 'Ubicación oculta' : roomName;
   const ranking = [...state.players].sort((a, b) => b.total - a.total);
   const lockedCount = state.players.filter((p) => p.connected && p.locked).length;
   const activeCount = state.players.filter((p) => p.connected).length;
@@ -244,26 +246,20 @@ export default function MultiPlay({ state, me, session, onLeave }: Props) {
           </div>
         </div>
 
-        {info && <InfoCard item={info} showRoom={state.phase === 'reveal' || !expert} onClose={() => setInfo(null)} />}
+        {info && (
+          <InfoCard
+            item={info}
+            room={(state.phase === 'reveal' || !expert) && 'roomId' in info ? roomById(layout, info.roomId)?.name : undefined}
+            onClose={() => setInfo(null)}
+          />
+        )}
       </div>
 
       {/* Panel lateral */}
       <aside className="max-h-[48dvh] w-full shrink-0 overflow-y-auto border-t border-sky-950 bg-[#060b14] lg:max-h-none lg:w-[370px] lg:border-l lg:border-t-0">
         {state.phase === 'search' && target ? (
           <div className="space-y-4 p-4">
-            <div className="flex items-center justify-between">
-              <span className="text-[10px] uppercase tracking-[0.3em] text-sky-400/80">
-                Objetivo · Ronda {state.roundIdx + 1}/{state.totalRounds}
-              </span>
-              <CategoryBadge item={target} />
-            </div>
-            <EquipmentImage item={target} className="h-36 w-full" />
-            <div>
-              <h2 className="text-lg font-bold leading-snug text-white">{target.name}</h2>
-              <span className="mt-1 inline-block rounded bg-slate-800 px-2 py-0.5 text-xs font-bold text-slate-200">
-                {target.acronym}
-              </span>
-            </div>
+            <ChallengePrompt challenge={target} />
 
             {hintShown ? (
               <div className="rounded-md border border-amber-700/60 bg-amber-950/30 p-3 text-[12.5px] text-amber-100">
@@ -292,7 +288,7 @@ export default function MultiPlay({ state, me, session, onLeave }: Props) {
                 onClick={lock}
                 className="w-full rounded-md bg-emerald-500 px-4 py-3 text-sm font-black uppercase tracking-wider text-emerald-950 shadow-lg shadow-emerald-500/20 hover:bg-emerald-400"
               >
-                📍 Ubicar equipo aquí
+                {actionLabel(target)}
               </button>
             )}
             <p className="text-[11px] text-slate-500">
@@ -379,17 +375,10 @@ export default function MultiPlay({ state, me, session, onLeave }: Props) {
               </ul>
             </div>
 
-            <div className="rounded-md border border-slate-800 bg-slate-900/40 p-3">
-              <div className="flex items-center gap-2">
-                <span className="font-bold text-white">{target.name}</span>
-                <span className="rounded bg-slate-800 px-1.5 text-[10px] font-bold">{target.acronym}</span>
-              </div>
-              <div className="mt-0.5 text-[11px] text-emerald-300">{ROOM_BY_ID[target.room].name}</div>
-              <p className="mt-1 text-[12.5px] leading-relaxed text-slate-300">{target.purpose}</p>
-              <div className="mt-3">
-                <ChainView chain={target.chain} node={target.chainNode} />
-              </div>
-            </div>
+            <ChallengeAnswer
+              challenge={target}
+              room={roomById(layout, bestSpot(layout, target.spots, myResult?.guess ?? layout.spawn).roomId)?.name}
+            />
 
             <div>
               <div className="mb-1 text-[10px] uppercase tracking-[0.2em] text-slate-500">Marcador general</div>
@@ -408,7 +397,7 @@ export default function MultiPlay({ state, me, session, onLeave }: Props) {
             <div className="flex gap-2">
               <button
                 type="button"
-                onClick={() => setInfo(target)}
+                onClick={() => setInfo(target.spec)}
                 className="flex-1 rounded-md border border-sky-700 px-3 py-2.5 text-xs font-semibold text-sky-200 hover:bg-sky-950/50"
               >
                 Ver ficha
